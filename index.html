@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sayı Tahmin Oyunu</title>
+
+  <style>
+    body {
+      margin:0;
+      font-family:Arial, sans-serif;
+      background:#ececec;
+    }
+
+    .kart {
+      max-width:420px;
+      margin:20px auto;
+      background:#fff;
+      padding:20px;
+      border-radius:14px;
+      box-shadow:0 6px 18px rgba(0,0,0,.2);
+      text-align:center;
+    }
+
+    .hidden { display:none; }
+
+    input, button {
+      width:100%;
+      padding:10px;
+      margin-top:8px;
+      font-size:16px;
+    }
+
+    button { cursor:pointer; }
+
+    .bilgi { font-size:14px; margin-top:6px; }
+    .mesaj { font-weight:bold; min-height:28px; margin-top:10px; }
+
+    .hak-bar {
+      height:10px;
+      background:#ccc;
+      border-radius:5px;
+      overflow:hidden;
+    }
+    .hak-ic {
+      height:100%;
+      background:green;
+    }
+
+    /* TAM EKRAN */
+    .overlay {
+      position:fixed;
+      inset:0;
+      background:rgba(0,0,0,.92);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      text-align:center;
+      z-index:999;
+    }
+
+    .overlay h1 {
+      color:#fff;
+      font-size:40px;
+      margin-bottom:10px;
+    }
+    .overlay p {
+      color:#ddd;
+      font-size:20px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="kart" id="kart">
+
+  <h2>🎯 Sayı Tahmin Oyunu</h2>
+
+  <div id="ekranMod">
+    <p>👥 Kaç kişi oynayacak?</p>
+    <button onclick="modSec(1)">🧍 Tek Oyunculu</button>
+    <button onclick="modSec(2)">🧍🧍 Çok Oyunculu</button>
+  </div>
+
+  <div id="ekranIsim" class="hidden">
+    <input id="isim1" placeholder="👤 Oyuncu 1 adı">
+    <input id="isim2" placeholder="👤 Oyuncu 2 adı" class="hidden">
+    <button onclick="isimOnay()">➡️ Devam</button>
+  </div>
+
+  <div id="ekranZorluk" class="hidden">
+    <p>🔥 Zorluk seç (60 saniyen var)</p>
+    <button onclick="zorlukSec(50)">😌 Kolay</button>
+    <button onclick="zorlukSec(100)">🙂 Orta</button>
+    <button onclick="zorlukSec(200)">😈 Zor</button>
+  </div>
+
+  <div id="oyun" class="hidden">
+    <div class="bilgi" id="aktifOyuncu"></div>
+    <div class="bilgi" id="skor"></div>
+    <div class="bilgi" id="sure"></div>
+    <div class="bilgi" id="aralik"></div>
+
+    <input id="tahminInput" type="number" placeholder="🔢 Tahminini yaz">
+    <button onclick="tahminEt()">🎯 Tahmin Et</button>
+
+    <div class="hak-bar"><div class="hak-ic" id="hakBar"></div></div>
+
+    <div class="mesaj" id="mesaj"></div>
+    <div class="bilgi" id="tahminler"></div>
+  </div>
+
+</div>
+
+<div id="overlay" class="hidden"></div>
+
+<script>
+  let mod, oyuncular=[], aktif=0;
+  let hedef, min=1, max;
+  let skor=100, hak=10;
+  let oncekiTahmin=null, oncekiYon=null;
+  let tahminListesi=[];
+  let sure=60, timer=null;
+
+  const overlay=document.getElementById("overlay");
+  const kart=document.getElementById("kart");
+  const mesajDiv=document.getElementById("mesaj");
+  const tahminInput=document.getElementById("tahminInput");
+
+  tahminInput.addEventListener("keydown",e=>{
+    if(e.key==="Enter") tahminEt();
+  });
+  isim1.addEventListener("keydown",e=>{
+    if(e.key==="Enter") isimOnay();
+  });
+  isim2.addEventListener("keydown",e=>{
+    if(e.key==="Enter") isimOnay();
+  });
+
+  function modSec(m){
+    mod=m;
+    ekranMod.classList.add("hidden");
+    ekranIsim.classList.remove("hidden");
+    if(m===2) isim2.classList.remove("hidden");
+  }
+
+  function isimOnay(){
+    oyuncular=[];
+    if(!isim1.value.trim()) return mesaj("😅 İsimsiz olmaz");
+    oyuncular.push(isim1.value.trim());
+    if(mod===2){
+      if(!isim2.value.trim()) return mesaj("👀 İkinci isim lazım");
+      oyuncular.push(isim2.value.trim());
+    }
+    ekranIsim.classList.add("hidden");
+    ekranZorluk.classList.remove("hidden");
+    mesaj("");
+  }
+
+  function zorlukSec(m){
+    max=m;
+    baslat();
+  }
+
+  function baslat(){
+    clearInterval(timer);
+    hedef=Math.floor(Math.random()*max)+1;
+    skor=100; hak=10; min=1; aktif=0;
+    oncekiTahmin=null; oncekiYon=null;
+    tahminListesi=[];
+    sure=60;
+
+    ekranZorluk.classList.add("hidden");
+    oyun.classList.remove("hidden");
+    kart.classList.remove("hidden");
+
+    timer=setInterval(()=>{
+      sure--;
+      guncelle();
+      if(sure<=0){
+        clearInterval(timer);
+        tamEkran("⏰ Süren bitti!");
+      }
+    },1000);
+
+    guncelle();
+  }
+
+  function tahminEt(){
+    const t=Number(tahminInput.value);
+    tahminInput.value="";
+
+    if(!t) return mesaj("🤔 Bir sayı gir");
+    if(t<min||t>max) return mesaj(`🚧 ${min}-${max} arası dene`);
+
+    if(oncekiTahmin!==null){
+      if(
+        (oncekiYon==="HIGHER"&&t<oncekiTahmin)||
+        (oncekiYon==="LOWER"&&t>oncekiTahmin)
+      ){
+        skor-=5;
+        guncelle();
+        return mesaj("🤨 Söyleneni yapmadın");
+      }
+    }
+
+    hak--; skor-=10; tahminListesi.push(t);
+
+    if(skor<=0) return tamEkran("💀 Skor bitti!");
+    if(t===hedef) return tamEkran(`🎉 Bravo ${oyuncular[aktif]}!`);
+
+    if(t<hedef){
+      mesaj("⬆️ Bir tık daha büyük");
+      oncekiYon="HIGHER";
+      min=t+1;
+    }else{
+      mesaj("⬇️ Biraz küçült");
+      oncekiYon="LOWER";
+      max=t-1;
+    }
+
+    oncekiTahmin=t;
+    if(mod===2) aktif=(aktif+1)%oyuncular.length;
+    guncelle();
+
+    if(hak===0) tamEkran("💀 Haklar bitti!");
+  }
+
+  function tamEkran(text){
+    clearInterval(timer);
+    kart.classList.add("hidden");
+
+    overlay.innerHTML = `
+        <div>
+            <h1>${text}</h1>
+            <p>⭐ Skorun: <b>${skor}</b></p>
+            <p>Yeni oyun başlıyor…</p>
+        </div>
+    `;
+
+    overlay.classList.remove("hidden");
+
+    setTimeout(()=>{
+      overlay.classList.add("hidden");
+      baslat();
+    },2200);
+  }
+
+  function guncelle(){
+    aktifOyuncu.textContent="👤 Oyuncu: "+oyuncular[aktif];
+    skor.textContent="⭐ Skor: "+skor;
+    sure.textContent="⏱ Süre: "+sure+" sn";
+    aralik.textContent=`📏 Aralık: ${min} – ${max}`;
+    tahminler.textContent="📜 Tahminler: "+(tahminListesi.join(", ")||"-");
+    hakBar.style.width=(hak*10)+"%";
+  }
+
+  function mesaj(t){ mesajDiv.textContent=t; }
+</script>
+
+</body>
+</html>
